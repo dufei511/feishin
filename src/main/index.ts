@@ -69,32 +69,38 @@ class AppUpdater {
         const effectiveChannel = store.get('release_channel') as string;
         log.info('Effective update channel:', effectiveChannel);
         if (effectiveChannel === 'alpha') {
-            checkAllChannelsAndGetBest().then(({ result, updater: updaterInstance }) => {
-                attachUpdaterMilestoneLogs(updaterInstance);
+            checkAllChannelsAndGetBest()
+                .then(({ result, updater: updaterInstance }) => {
+                    attachUpdaterMilestoneLogs(updaterInstance);
 
-                if (!result?.isUpdateAvailable) {
-                    log.info('Updater check complete', { available: false });
-                    return;
-                }
+                    if (!result?.isUpdateAvailable) {
+                        log.info('Updater check complete', { available: false });
+                        return;
+                    }
 
-                log.info('Updater check complete', {
-                    available: true,
-                    version: result.updateInfo.version,
-                });
+                    log.info('Updater check complete', {
+                        available: true,
+                        version: result.updateInfo.version,
+                    });
 
-                updaterInstance.autoInstallOnAppQuit = true;
-                updaterInstance.autoRunAppAfterInstall = true;
-                if (isMacOS()) {
-                    getMainWindow()?.webContents.send(
-                        'update-available',
-                        result.updateInfo.version,
-                    );
-                } else {
-                    log.info('Updater download starting', { version: result.updateInfo.version });
-                    updaterInstance.autoDownload = true;
-                    updaterInstance.checkForUpdatesAndNotify();
-                }
-            });
+                    updaterInstance.autoInstallOnAppQuit = true;
+                    updaterInstance.autoRunAppAfterInstall = true;
+                    if (isMacOS()) {
+                        getMainWindow()?.webContents.send(
+                            'update-available',
+                            result.updateInfo.version,
+                        );
+                    } else {
+                        log.info('Updater download starting', {
+                            version: result.updateInfo.version,
+                        });
+                        updaterInstance.autoDownload = true;
+                        updaterInstance
+                            .checkForUpdatesAndNotify()
+                            .catch((err) => log.warn('Updater check failed', err));
+                    }
+                })
+                .catch((err) => log.warn('Alpha update check failed', err));
             return;
         }
 
@@ -121,7 +127,9 @@ class AppUpdater {
                 })
                 .catch((err) => log.error('Check for updates failed', err));
         } else {
-            autoUpdater.checkForUpdatesAndNotify();
+            autoUpdater
+                .checkForUpdatesAndNotify()
+                .catch((err) => log.warn('Updater check failed', err));
         }
     }
 }
