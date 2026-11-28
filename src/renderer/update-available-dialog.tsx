@@ -2,6 +2,8 @@ import isElectron from 'is-electron';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import packageJson from '../../package.json';
+
 import { Button } from '/@/shared/components/button/button';
 import { Dialog } from '/@/shared/components/dialog/dialog';
 import { Group } from '/@/shared/components/group/group';
@@ -10,9 +12,14 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 
+export const SHOW_UPDATE_DIALOG_EVENT = 'feishin:show-update-dialog';
+
 export const UpdateAvailableDialog = () => {
     const [opened, setOpened] = useState(false);
     const [version, setVersion] = useState<string>('');
+    const [releaseUrl, setReleaseUrl] = useState<string>(
+        'https://github.com/jeffvli/feishin/releases/latest',
+    );
     const { t } = useTranslation();
     const [versionDismissed, setVersionDismissed] = useLocalStorage<string>({
         key: 'version_dismissed',
@@ -24,14 +31,25 @@ export const UpdateAvailableDialog = () => {
         const handleUpdateAvailable = (newVersion: string) => {
             if (versionDismissed !== newVersion) {
                 setVersion(newVersion);
+                setReleaseUrl('https://github.com/jeffvli/feishin/releases/latest');
                 setOpened(true);
             }
         };
 
+        const handleManualShow = (event: Event) => {
+            const detail = (event as CustomEvent<{ htmlUrl?: string; version: string }>).detail;
+            if (!detail?.version) return;
+            setVersion(detail.version);
+            setReleaseUrl(detail.htmlUrl || 'https://github.com/jeffvli/feishin/releases/latest');
+            setOpened(true);
+        };
+
         window.api.utils.rendererUpdateAvailable(handleUpdateAvailable);
+        window.addEventListener(SHOW_UPDATE_DIALOG_EVENT, handleManualShow);
 
         return () => {
             window.api.ipc.removeListener?.('update-available', handleUpdateAvailable);
+            window.removeEventListener(SHOW_UPDATE_DIALOG_EVENT, handleManualShow);
         };
     }, [versionDismissed]);
 
@@ -53,9 +71,16 @@ export const UpdateAvailableDialog = () => {
             size="lg"
             withCloseButton
         >
-            <Stack gap="md">
+            <Stack gap="sm">
                 <Text fw={700} size="md">
-                    {t('common.newVersionAvailable')} - {version}
+                    {t('common.newVersionAvailable')} - v{version}
+                </Text>
+                <Text isMuted size="sm">
+                    {t('setting.upstreamUpdateNotice', {
+                        currentVersion: packageJson.version,
+                        defaultValue:
+                            '当前版本: v{{currentVersion}}。自动覆盖更新已禁用，请手动同步上游代码并重新构建。',
+                    })}
                 </Text>
                 <Group justify="flex-end">
                     <Button onClick={handleDismiss} size="xs" variant="default">
@@ -63,7 +88,7 @@ export const UpdateAvailableDialog = () => {
                     </Button>
                     <Button
                         component="a"
-                        href="https://github.com/jeffvli/feishin/releases/latest"
+                        href={releaseUrl}
                         onClick={handleDismiss}
                         rightSection={<Icon icon="externalLink" size="sm" />}
                         size="xs"

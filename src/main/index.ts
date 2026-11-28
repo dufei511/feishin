@@ -126,6 +126,9 @@ class AppUpdater {
     }
 }
 
+// Kept unused in custom build (auto-download/overwrite is disabled in favor of upstream release check).
+void AppUpdater;
+
 function attachUpdaterMilestoneLogs(updater: UpdaterInstance): void {
     let downloadStarted = false;
 
@@ -803,7 +806,6 @@ async function createWindow(first = true): Promise<void> {
     mainWindow.on('closed', () => {
         log.info('Main window closed');
         ipcMain.removeHandler('window-clear-cache');
-        ipcMain.removeHandler('app-check-for-updates');
         mainWindow = null;
     });
 
@@ -856,11 +858,13 @@ async function createWindow(first = true): Promise<void> {
 
     mainWindow.webContents.session.setDisplayMediaRequestHandler((_request, callback) => {
         if (!canHandleVisualizerDisplayMedia()) {
+            log.warn('Visualizer display media request rejected: local surface not visible');
             callback({});
             return;
         }
 
         if (!isMacOS()) {
+            log.info('Visualizer display media request granted: loopback audio');
             callback({ audio: 'loopback' });
             return;
         }
@@ -882,8 +886,27 @@ async function createWindow(first = true): Promise<void> {
             });
     });
 
+    // Custom build: never run electron-updater auto-download/install so upstream releases
+    // cannot overwrite local modifications. Instead, check GitHub latest release and notify.
     if (!disableAutoUpdates() && store.get('disable_auto_updates') !== true) {
-        new AppUpdater();
+        mainWindow.webContents.once('did-finish-load', () => {
+            setTimeout(() => {
+                checkUpstreamLatestRelease()
+                    .then((result) => {
+                        if (result.updateAvailable && result.latestVersion) {
+                            log.info('Upstream update available', {
+                                currentVersion: result.currentVersion,
+                                latestVersion: result.latestVersion,
+                            });
+                            getMainWindow()?.webContents.send(
+                                'update-available',
+                                result.latestVersion,
+                            );
+                        }
+                    })
+                    .catch((err) => log.warn('Startup upstream update check failed', err));
+            }, 3000);
+        });
     }
 
     const theme = store.get('theme') as TitleTheme | undefined;
@@ -1186,10 +1209,13 @@ if (!singleInstance) {
             // to a private address needs this permission, which is denied without a handler,
             // so a server on a LAN address cannot be reached at all (jeffvli/feishin#2430).
             const ALLOWED_PERMISSIONS = new Set([
+                'audioCapture',
+                'display-capture',
                 'local-fonts',
                 'local-network',
                 'local-network-access',
                 'loopback-network',
+                'media',
             ]);
             session.defaultSession.setPermissionCheckHandler((_wc, permission) =>
                 ALLOWED_PERMISSIONS.has(permission),
@@ -1223,6 +1249,80 @@ if (!singleInstance) {
             });
         })
         .catch((error) => log.error(error));
+}
+
+const UPSTREAM_LATEST_RELEASE_URL = 'https://api.github.com/repos/jeffvli/feishin/releases/latest';
+
+interface UpstreamUpdateCheckResult {
+    currentVersion: string;
+    error?: string;
+    htmlUrl?: string;
+    latestVersion?: string;
+    publishedAt?: string;
+    updateAvailable: boolean;
+    version?: string;
+}
+
+async function checkUpstreamLatestRelease(): Promise<UpstreamUpdateCheckResult> {
+    const currentVersion = packageJson.version;
+    try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+
+        const response = await net.fetch(UPSTREAM_LATEST_RELEASE_URL, {
+            headers: {
+                Accept: 'application/vnd.github+json',
+                'User-Agent': `feishin-custom/${currentVersion}`,
+            },
+            signal: controller.signal,
+        });
+        clearTimeout(timeout);
+
+        if (!response.ok) {
+            return {
+                currentVersion,
+                error: `GitHub API returned HTTP ${response.status}`,
+                updateAvailable: false,
+            };
+        }
+
+        const data = (await response.json()) as {
+            html_url?: string;
+            published_at?: string;
+            tag_name?: string;
+        };
+
+        const rawTag = data.tag_name || '';
+        const latestVersion = rawTag.startsWith('v') ? rawTag.slice(1) : rawTag;
+
+        const isValidLatest = Boolean(semver.valid(latestVersion));
+        const isValidCurrent = Boolean(semver.valid(currentVersion));
+        const updateAvailable =
+            isValidLatest && isValidCurrent ? semver.gt(latestVersion, currentVersion) : false;
+
+        return {
+            currentVersion,
+            htmlUrl: data.html_url || 'https://github.com/jeffvli/feishin/releases/latest',
+            latestVersion: latestVersion || undefined,
+            publishedAt: data.published_at,
+            updateAvailable,
+            version: latestVersion || undefined,
+        };
+    } catch (error) {
+        log.warn('Failed to check upstream release', error);
+        return {
+            currentVersion,
+            error: error instanceof Error ? error.message : String(error),
+            updateAvailable: false,
+        };
+    }
+}
+
+// Register 'app-check-for-updates' handler globally, ensuring it is only registered once
+if (!ipcMain.eventNames().includes('app-check-for-updates')) {
+    ipcMain.handle('app-check-for-updates', async () => {
+        return checkUpstreamLatestRelease();
+    });
 }
 
 // Register 'open-item' handler globally, ensuring it is only registered once

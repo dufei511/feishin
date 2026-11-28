@@ -1,3 +1,4 @@
+import './audio-cache';
 import './autodiscover';
 import './dlna';
 import './custom-themes';

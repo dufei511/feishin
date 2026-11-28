@@ -104,7 +104,15 @@ const download = (url: string) => {
     ipcRenderer.send('download-url', url);
 };
 
-const checkForUpdates = (): Promise<{ updateAvailable: boolean; version?: string }> => {
+const checkForUpdates = (): Promise<{
+    currentVersion: string;
+    error?: string;
+    htmlUrl?: string;
+    latestVersion?: string;
+    publishedAt?: string;
+    updateAvailable: boolean;
+    version?: string;
+}> => {
     return ipcRenderer.invoke('app-check-for-updates');
 };
 

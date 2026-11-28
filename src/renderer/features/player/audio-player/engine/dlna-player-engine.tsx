@@ -83,7 +83,14 @@ async function findQueueMatchForUris(
     const urls = await Promise.all(
         items.map(async (song) => {
             try {
-                return await getSongUrl(song, { enabled: false }, true);
+                return await getSongUrl(
+                    song,
+                    { enabled: false },
+                    true,
+                    undefined,
+                    undefined,
+                    false,
+                );
             } catch {
                 return undefined;
             }
@@ -121,7 +128,14 @@ async function getDlnaUrl(
         return mp3Url;
     }
     // Detection falls back to a probe of the actual stream if there isn't a positive from the initial metadata/suffix test
-    const probeUrl = await getSongUrl(song, { ...transcode, enabled: false }, true);
+    const probeUrl = await getSongUrl(
+        song,
+        { ...transcode, enabled: false },
+        true,
+        undefined,
+        undefined,
+        false,
+    );
     if (probeUrl) {
         const isOpus = await probeIsOpusOgg(probeUrl);
         if (isOpus) {

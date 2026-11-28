@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import isElectron from 'is-electron';
 import { useEffect, useRef } from 'react';
 
 import { api } from '/@/renderer/api';
@@ -17,8 +18,8 @@ export function useSongUrl(
 
     const { data: queryStreamUrl } = useQuery({
         enabled: Boolean(song?._serverId) && !shouldReusePrior,
-        queryFn: () =>
-            api.controller.getStreamUrl({
+        queryFn: async () => {
+            const remoteUrl = await api.controller.getStreamUrl({
                 apiClientProps: { serverId: song!._serverId },
                 query: {
                     bitrate: transcode.bitrate,
@@ -27,7 +28,9 @@ export function useSongUrl(
                     maxSampleRate: transcode.maxSampleRate,
                     transcode: transcode.enabled ?? false,
                 },
-            }),
+            });
+            return resolveCachedUrl(remoteUrl, song!, transcode);
+        },
         queryKey: [
             song?._serverId,
             'stream-url',
@@ -63,12 +66,51 @@ export function useSongUrl(
     return shouldReusePrior ? prior.current[1] : queryStreamUrl;
 }
 
+async function computeAudioCacheKey(
+    song: QueueSong,
+    transcode: Partial<TranscodingConfig>,
+    skipAutoTranscode?: boolean,
+): Promise<string> {
+    const transcodeSig = transcode.enabled
+        ? `t:${transcode.format || ''}:${transcode.bitrate || ''}:${transcode.maxSampleRate || ''}`
+        : `raw:${skipAutoTranscode ? 'skip' : 'auto'}`;
+    const rawKey = `${song._serverId}:${song.id}:${transcodeSig}`;
+    const data = new TextEncoder().encode(rawKey);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function resolveCachedUrl(
+    remoteUrl: string | undefined,
+    song: QueueSong,
+    transcode: Partial<TranscodingConfig>,
+    skipAutoTranscode?: boolean,
+): Promise<string | undefined> {
+    if (!remoteUrl || !isElectron() || !window.api?.audioCache) {
+        return remoteUrl;
+    }
+
+    try {
+        const cacheKey = await computeAudioCacheKey(song, transcode, skipAutoTranscode);
+        return await window.api.audioCache.resolveUrl({
+            cacheKey,
+            remoteUrl,
+            serverId: song._serverId,
+            songId: song.id,
+        });
+    } catch {
+        return remoteUrl;
+    }
+}
+
 export const getSongUrl = async (
     song: QueueSong,
     transcode: Partial<TranscodingConfig>,
     skipAutoTranscode?: boolean,
     forRenderer?: boolean,
     startTime?: number,
+    useLocalCache = true,
 ) => {
     const url = await api.controller.getStreamUrl({
         apiClientProps: { serverId: song._serverId },
@@ -86,5 +128,9 @@ export const getSongUrl = async (
         },
     });
 
-    return url;
+    if (!useLocalCache || forRenderer || startTime) {
+        return url;
+    }
+
+    return resolveCachedUrl(url, song, transcode, skipAutoTranscode);
 };
