@@ -12,7 +12,7 @@ import { toast } from '/@/shared/components/toast/toast';
 
 const queryCache = new QueryCache({
     onError: (error: any, query) => {
-        if (query.state.data !== undefined) {
+        if (query.state.data !== undefined && navigator.onLine !== false) {
             console.error(error);
             toast.show({ message: `${error.message}`, type: 'error' });
         }
@@ -24,7 +24,8 @@ const queryConfig: DefaultOptions = {
         retry: process.env.NODE_ENV === 'production' ? 3 : false,
     },
     queries: {
-        gcTime: 1000 * 20, // 20 seconds
+        gcTime: 1000 * 60 * 60 * 24 * 7, // 7 days (supports offline persisted playlists & lists)
+        networkMode: 'offlineFirst',
         refetchOnWindowFocus: false,
         retry: process.env.NODE_ENV === 'production',
         staleTime: 1000 * 10, // 10 seconds

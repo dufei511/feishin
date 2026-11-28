@@ -25,6 +25,17 @@ function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
 
 const indexedDbPersister = createIDBPersister('feishin');
 
+const PERSISTED_QUERY_DOMAINS = new Set([
+    'albumArtists',
+    'albums',
+    'artists',
+    'folders',
+    'genres',
+    'musicFolders',
+    'playlists',
+    'songs',
+]);
+
 createRoot(document.getElementById('root')!).render(
     <PersistQueryClientProvider
         client={queryClient}
@@ -33,22 +44,31 @@ createRoot(document.getElementById('root')!).render(
             dehydrateOptions: {
                 shouldDehydrateQuery: (query) => {
                     const isSuccess = query.state.status === 'success';
+                    if (!isSuccess) {
+                        return false;
+                    }
+
                     const isLyricsQueryKey =
                         query.queryKey.includes('song') &&
                         query.queryKey.includes('lyrics') &&
                         query.queryKey.includes('select');
 
-                    return isSuccess && isLyricsQueryKey;
+                    if (isLyricsQueryKey) {
+                        return true;
+                    }
+
+                    const domain = query.queryKey[1];
+                    return typeof domain === 'string' && PERSISTED_QUERY_DOMAINS.has(domain);
                 },
             },
             hydrateOptions: {
                 defaultOptions: {
                     queries: {
-                        gcTime: Infinity,
+                        gcTime: 1000 * 60 * 60 * 24 * 7,
                     },
                 },
             },
-            maxAge: Infinity,
+            maxAge: 1000 * 60 * 60 * 24 * 30,
             persister: indexedDbPersister,
         }}
     >

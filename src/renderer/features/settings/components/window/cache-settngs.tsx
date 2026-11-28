@@ -1,5 +1,6 @@
 import { closeAllModals, openModal } from '@mantine/modals';
 import { useQueryClient } from '@tanstack/react-query';
+import { del } from 'idb-keyval';
 import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +77,7 @@ export const CacheSettings = memo(() => {
 
             try {
                 queryClient.clear();
+                await del('feishin');
 
                 if (full && browser) {
                     await browser.clearCache();
