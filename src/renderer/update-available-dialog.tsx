@@ -18,7 +18,7 @@ export const UpdateAvailableDialog = () => {
     const [opened, setOpened] = useState(false);
     const [version, setVersion] = useState<string>('');
     const [releaseUrl, setReleaseUrl] = useState<string>(
-        'https://github.com/jeffvli/feishin/releases/latest',
+        'https://github.com/dufei511/feishin/releases/latest',
     );
     const { t } = useTranslation();
     const [versionDismissed, setVersionDismissed] = useLocalStorage<string>({
@@ -31,7 +31,7 @@ export const UpdateAvailableDialog = () => {
         const handleUpdateAvailable = (newVersion: string) => {
             if (versionDismissed !== newVersion) {
                 setVersion(newVersion);
-                setReleaseUrl('https://github.com/jeffvli/feishin/releases/latest');
+                setReleaseUrl('https://github.com/dufei511/feishin/releases/latest');
                 setOpened(true);
             }
         };
@@ -40,7 +40,7 @@ export const UpdateAvailableDialog = () => {
             const detail = (event as CustomEvent<{ htmlUrl?: string; version: string }>).detail;
             if (!detail?.version) return;
             setVersion(detail.version);
-            setReleaseUrl(detail.htmlUrl || 'https://github.com/jeffvli/feishin/releases/latest');
+            setReleaseUrl(detail.htmlUrl || 'https://github.com/dufei511/feishin/releases/latest');
             setOpened(true);
         };
 
@@ -79,7 +79,7 @@ export const UpdateAvailableDialog = () => {
                     {t('setting.upstreamUpdateNotice', {
                         currentVersion: packageJson.version,
                         defaultValue:
-                            '当前版本: v{{currentVersion}}。自动覆盖更新已禁用，请手动同步上游代码并重新构建。',
+                            '当前版本: v{{currentVersion}}。后台正在从 dufei511/feishin 下载更新（退出应用后自动安装），也可点击查看发布页。',
                     })}
                 </Text>
                 <Group justify="flex-end">

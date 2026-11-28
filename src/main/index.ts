@@ -57,7 +57,7 @@ const ALPHA_UPDATER_CONFIG: {
 };
 
 const GITHUB_UPDATER_CONFIG = {
-    owner: 'jeffvli',
+    owner: 'dufei511',
     provider: 'github' as const,
     repo: 'feishin',
 };
@@ -125,9 +125,6 @@ class AppUpdater {
         }
     }
 }
-
-// Kept unused in custom build (auto-download/overwrite is disabled in favor of upstream release check).
-void AppUpdater;
 
 function attachUpdaterMilestoneLogs(updater: UpdaterInstance): void {
     let downloadStarted = false;
@@ -886,27 +883,8 @@ async function createWindow(first = true): Promise<void> {
             });
     });
 
-    // Custom build: never run electron-updater auto-download/install so upstream releases
-    // cannot overwrite local modifications. Instead, check GitHub latest release and notify.
     if (!disableAutoUpdates() && store.get('disable_auto_updates') !== true) {
-        mainWindow.webContents.once('did-finish-load', () => {
-            setTimeout(() => {
-                checkUpstreamLatestRelease()
-                    .then((result) => {
-                        if (result.updateAvailable && result.latestVersion) {
-                            log.info('Upstream update available', {
-                                currentVersion: result.currentVersion,
-                                latestVersion: result.latestVersion,
-                            });
-                            getMainWindow()?.webContents.send(
-                                'update-available',
-                                result.latestVersion,
-                            );
-                        }
-                    })
-                    .catch((err) => log.warn('Startup upstream update check failed', err));
-            }, 3000);
-        });
+        new AppUpdater();
     }
 
     const theme = store.get('theme') as TitleTheme | undefined;
@@ -1251,7 +1229,7 @@ if (!singleInstance) {
         .catch((error) => log.error(error));
 }
 
-const UPSTREAM_LATEST_RELEASE_URL = 'https://api.github.com/repos/jeffvli/feishin/releases/latest';
+const CUSTOM_LATEST_RELEASE_URL = 'https://api.github.com/repos/dufei511/feishin/releases/latest';
 
 interface UpstreamUpdateCheckResult {
     currentVersion: string;
@@ -1269,7 +1247,7 @@ async function checkUpstreamLatestRelease(): Promise<UpstreamUpdateCheckResult> 
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000);
 
-        const response = await net.fetch(UPSTREAM_LATEST_RELEASE_URL, {
+        const response = await net.fetch(CUSTOM_LATEST_RELEASE_URL, {
             headers: {
                 Accept: 'application/vnd.github+json',
                 'User-Agent': `feishin-custom/${currentVersion}`,
@@ -1300,16 +1278,27 @@ async function checkUpstreamLatestRelease(): Promise<UpstreamUpdateCheckResult> 
         const updateAvailable =
             isValidLatest && isValidCurrent ? semver.gt(latestVersion, currentVersion) : false;
 
+        if (updateAvailable && !isMacOS() && !disableAutoUpdates()) {
+            try {
+                const updater = configureAndGetUpdater();
+                updater.checkForUpdatesAndNotify().catch((err) => {
+                    log.warn('Auto-updater download trigger failed', err);
+                });
+            } catch (err) {
+                log.warn('Failed to configure auto-updater', err);
+            }
+        }
+
         return {
             currentVersion,
-            htmlUrl: data.html_url || 'https://github.com/jeffvli/feishin/releases/latest',
+            htmlUrl: data.html_url || 'https://github.com/dufei511/feishin/releases/latest',
             latestVersion: latestVersion || undefined,
             publishedAt: data.published_at,
             updateAvailable,
             version: latestVersion || undefined,
         };
     } catch (error) {
-        log.warn('Failed to check upstream release', error);
+        log.warn('Failed to check custom release', error);
         return {
             currentVersion,
             error: error instanceof Error ? error.message : String(error),

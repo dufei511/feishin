@@ -53,7 +53,7 @@ export const UpdateSettings = memo(() => {
             if (result.updateAvailable && result.latestVersion) {
                 toast.info({
                     message: t('setting.newUpstreamVersionFound', {
-                        defaultValue: '发现上游新版本 v{{version}}，请手动同步代码并重新构建',
+                        defaultValue: '发现新版本 v{{version}}，正在后台下载更新...',
                         version: result.latestVersion,
                     }),
                 });
@@ -68,7 +68,7 @@ export const UpdateSettings = memo(() => {
             } else {
                 toast.success({
                     message: t('setting.alreadyLatestVersion', {
-                        defaultValue: '当前已是最新上游版本 (v{{version}})',
+                        defaultValue: '当前已是最新版本 (v{{version}})',
                         version: result.currentVersion || packageJson.version,
                     }),
                 });
@@ -87,13 +87,12 @@ export const UpdateSettings = memo(() => {
             ? t('setting.versionStatusOutdated', {
                   current: packageJson.version,
                   defaultValue:
-                      '当前版本 v{{current}} · 上游最新 v{{latest}}（自动覆盖更新已禁用）',
+                      '当前版本 v{{current}} · 最新版本 v{{latest}}（更新源: dufei511/feishin）',
                   latest: latestVersion,
               })
             : t('setting.versionStatusCurrent', {
                   current: packageJson.version,
-                  defaultValue:
-                      '当前版本 v{{current}}（自定义构建，自动覆盖更新已禁用，仅提示上游新版本）',
+                  defaultValue: '当前版本 v{{current}}（自动更新源: dufei511/feishin）',
               });
 
     const updateOptions: SettingOption[] = [
@@ -113,14 +112,12 @@ export const UpdateSettings = memo(() => {
             ),
             description: versionSummary,
             isHidden: !isElectron(),
-            title: t('setting.checkForUpdatesTitle', { defaultValue: '上游版本检查' }),
+            title: t('setting.checkForUpdatesTitle', { defaultValue: '检查更新' }),
         },
         {
             control: (
                 <Switch
-                    aria-label={t('setting.startupUpdateCheck', {
-                        defaultValue: '启动时检查上游新版本',
-                    })}
+                    aria-label={t('setting.automaticUpdates')}
                     defaultChecked={!settings.disableAutoUpdate}
                     disabled={!isElectron()}
                     onChange={(e) => {
@@ -136,11 +133,10 @@ export const UpdateSettings = memo(() => {
                 />
             ),
             description: t('setting.startupUpdateCheckDescription', {
-                defaultValue:
-                    '启动软件时自动检查 jeffvli/feishin 是否有新版本，仅弹窗提示，不会自动下载覆盖当前自定义版本。',
+                defaultValue: '启动时自动从 dufei511/feishin Releases 检查并后台下载安装新版本。',
             }),
             isHidden: !isElectron(),
-            title: t('setting.startupUpdateCheck', { defaultValue: '启动时提示新版本' }),
+            title: t('setting.automaticUpdates'),
         },
     ];
 
